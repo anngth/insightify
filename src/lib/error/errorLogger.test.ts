@@ -23,7 +23,13 @@ const errorLogEntryArbitrary = fc.record({
     nil: undefined,
   }),
   context: fc.option(
-    fc.dictionary(fc.string({ minLength: 1, maxLength: 20 }), fc.jsonValue()),
+    fc.dictionary(
+      fc
+        .string({ minLength: 1, maxLength: 20 })
+        .filter((key) => key !== "__proto__"),
+      fc.jsonValue(),
+      { noNullPrototype: true },
+    ),
     { nil: undefined },
   ),
 }) as fc.Arbitrary<ErrorLogEntry>;
@@ -232,6 +238,22 @@ describe("ErrorLogger", () => {
       // Only the valid entry should be included
       expect(deserialized.length).toBe(1);
       expect(deserialized[0].id).toBe("550e8400-e29b-41d4-a716-446655440000");
+    });
+
+    it("should strip __proto__ keys from context during deserialization", () => {
+      const payload =
+        '[{"id":"550e8400-e29b-41d4-a716-446655440000","timestamp":123,"error":{"name":"E","message":"M"},"context":{"__proto__":{"polluted":true},"safeKey":"value"}}]';
+
+      const deserialized = logger.deserialize(payload);
+
+      expect(deserialized.length).toBe(1);
+      expect(deserialized[0].context).toEqual({ safeKey: "value" });
+      expect(
+        Object.prototype.hasOwnProperty.call(
+          deserialized[0].context,
+          "__proto__",
+        ),
+      ).toBe(false);
     });
   });
 
